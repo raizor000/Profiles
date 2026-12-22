@@ -6,7 +6,8 @@
 	"description": "Client-side player profiles for cherry.pizza: /profile, /compare and /top. Профиль игрока с cherry.pizza прямо в игре: /profile, /compare и /top.",
 	"authors": [
 		"denkagrief",
-		"mokingbird"
+		"mokingbird",
+		"raizor"
 	],
 	"contact": {
 		"homepage": "https://cherry.pizza",
