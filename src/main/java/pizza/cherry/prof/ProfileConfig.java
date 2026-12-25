@@ -28,6 +28,12 @@ public final class ProfileConfig {
 		BAR
 	}
 
+	/** Что открывать при клике по нику игрока в чате: профиль сервера или окно мода. */
+	public enum ChatProfile {
+		SERVER,
+		MOD
+	}
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static ProfileConfig instance;
 
@@ -44,6 +50,8 @@ public final class ProfileConfig {
 	private Boolean serverRating;
 	// Boolean, а не boolean: звук включён по умолчанию, даже если поля в конфиге ещё нет.
 	private Boolean sound;
+	// Старые конфиги без поля открывают профиль мода — новое поведение по умолчанию.
+	private ChatProfile chatProfile;
 
 	private ProfileConfig() {
 	}
@@ -73,6 +81,7 @@ public final class ProfileConfig {
 				config.showStats = saved.showStats;
 				config.serverRating = saved.serverRating == null ? Boolean.TRUE : saved.serverRating;
 				config.sound = saved.sound == null ? Boolean.TRUE : saved.sound;
+				config.chatProfile = saved.chatProfile == null ? ChatProfile.MOD : saved.chatProfile;
 			}
 		} catch (Exception e) {
 			CherryProfileClient.LOGGER.warn("Настройки профиля не прочитаны, беру значения по умолчанию", e);
@@ -85,8 +94,8 @@ public final class ProfileConfig {
 			Path path = path();
 			Files.createDirectories(path.getParent());
 			Files.writeString(path, GSON.toJson(this));
-			CherryProfileClient.LOGGER.info("Настройки профиля сохранены: оттенок {} (цвет #{}, шкала K/D {})",
-					hue, String.format("%06X", accent() & 0xFFFFFF), kdStyle);
+			CherryProfileClient.LOGGER.info("Настройки профиля сохранены: оттенок {} (цвет #{}, шкала K/D {}, чат {})",
+					hue, String.format("%06X", accent() & 0xFFFFFF), kdStyle, chatProfile());
 		} catch (IOException e) {
 			CherryProfileClient.LOGGER.warn("Настройки профиля не сохранены", e);
 		}
@@ -139,6 +148,7 @@ public final class ProfileConfig {
 		this.showStats = true;
 		this.serverRating = Boolean.TRUE;
 		this.sound = Boolean.TRUE;
+		this.chatProfile = ChatProfile.MOD;
 	}
 
 	/** Прозрачность окна: 0.35 — почти прозрачное, 1 — плотный фон. */
@@ -191,6 +201,15 @@ public final class ProfileConfig {
 
 	public void sound(boolean value) {
 		this.sound = value;
+	}
+
+	/** Какой профиль открывать по клику на ник игрока в чате. */
+	public ChatProfile chatProfile() {
+		return this.chatProfile == null ? ChatProfile.MOD : this.chatProfile;
+	}
+
+	public void chatProfile(ChatProfile value) {
+		this.chatProfile = value == null ? ChatProfile.MOD : value;
 	}
 
 	/** Яркий цвет для любого оттенка — нужен для градиента на ползунке. */

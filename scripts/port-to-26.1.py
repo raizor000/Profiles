@@ -35,6 +35,7 @@ MIXINS = [
 SHARED = [
     "ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileConfig.java",
     "ProfileStore.java", "RankLadder.java", "RankedMatches.java", "TopApi.java", "Cm2Api.java", "PlayerExtra.java",
+    "ChatProfileClick.java",
 ]
 
 # Эти файлы рисуют или регистрируют команды, поэтому имена классов различаются.
@@ -136,6 +137,9 @@ MIXIN_REPLACEMENTS = [
      "net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl"),
     ("net.minecraft.client.network.ClientPlayNetworkHandler",
      "net.minecraft.client.multiplayer.ClientPacketListener"),
+    ("net.minecraft.client.gui.screen.Screen",
+     "net.minecraft.client.gui.screens.Screen"),
+    ("runClickEventCommand", "sendUnattendedCommand"),
     ("net.minecraft.network.packet.s2c.common.ShowDialogS2CPacket",
      "net.minecraft.network.protocol.common.ClientboundShowDialogPacket"),
     ("net.minecraft.network.packet.s2c.play.OpenScreenS2CPacket",

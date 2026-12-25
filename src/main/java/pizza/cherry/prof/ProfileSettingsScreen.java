@@ -16,7 +16,7 @@ import net.minecraft.util.math.MathHelper;
  */
 public class ProfileSettingsScreen extends Screen {
 	private static final int PANEL_WIDTH = 340;
-	private static final int PANEL_HEIGHT = 372;
+	private static final int PANEL_HEIGHT = 412;
 	private static final int PADDING = 16;
 	private static final int HEADER_HEIGHT = 28;
 
@@ -38,7 +38,9 @@ public class ProfileSettingsScreen extends Screen {
 	private static final int RATING_Y = 252;
 
 	private static final int SOUND_Y = 284;
-	private static final int RESET_Y = 312;
+
+	private static final int CHAT_Y = 330;
+	private static final int RESET_Y = 360;
 	private static final int RESET_WIDTH = 148;
 	private static final int RESET_HEIGHT = 22;
 
@@ -105,6 +107,7 @@ public class ProfileSettingsScreen extends Screen {
 		renderSize(context, x, y);
 		renderStyle(context, x, y);
 		renderBlocks(context, x, y);
+		renderChat(context, x, y);
 		renderReset(context, x, y);
 
 		String hint = Lang.get("cherryprof.common.back");
@@ -195,6 +198,14 @@ public class ProfileSettingsScreen extends Screen {
 				Lang.get("cherryprof.settings.sound"), config.sound());
 	}
 
+	private void renderChat(DrawContext context, int x, int y) {
+		text(context, Lang.get("cherryprof.settings.chat"), x + PADDING, y + CHAT_Y - 12, 1.0F, LABEL_COLOR);
+		chatButton(context, x + PADDING, y + CHAT_Y, Lang.get("cherryprof.settings.chat.server"),
+				ProfileConfig.ChatProfile.SERVER);
+		chatButton(context, x + PADDING + STYLE_WIDTH + STYLE_GAP, y + CHAT_Y,
+				Lang.get("cherryprof.settings.chat.mod"), ProfileConfig.ChatProfile.MOD);
+	}
+
 	private void renderReset(DrawContext context, int x, int y) {
 		int bx = x + PANEL_WIDTH - PADDING - RESET_WIDTH;
 		int by = y + RESET_Y;
@@ -206,6 +217,18 @@ public class ProfileSettingsScreen extends Screen {
 
 	private void styleButton(DrawContext context, int x, int y, String label, ProfileConfig.KdStyle style) {
 		boolean selected = ProfileConfig.get().kdStyle() == style;
+		int accent = ProfileConfig.get().accent();
+
+		context.fill(x, y, x + STYLE_WIDTH, y + STYLE_HEIGHT,
+				selected ? (accent & 0x00FFFFFF) | 0x33000000 : buttonBg());
+		border(context, x, y, STYLE_WIDTH, STYLE_HEIGHT, selected ? accent : borderColor());
+
+		int textColor = selected ? accent : TEXT_COLOR;
+		text(context, label, x + (STYLE_WIDTH - scaledWidth(label, 1.0F)) / 2, y + 8, 1.0F, textColor);
+	}
+
+	private void chatButton(DrawContext context, int x, int y, String label, ProfileConfig.ChatProfile mode) {
+		boolean selected = ProfileConfig.get().chatProfile() == mode;
 		int accent = ProfileConfig.get().accent();
 
 		context.fill(x, y, x + STYLE_WIDTH, y + STYLE_HEIGHT,
@@ -339,6 +362,17 @@ public class ProfileSettingsScreen extends Screen {
 			return true;
 		}
 
+		if (inside(mouseX, mouseY, PADDING, CHAT_Y, STYLE_WIDTH, STYLE_HEIGHT)) {
+			playClick();
+			chooseChatProfile(ProfileConfig.ChatProfile.SERVER);
+			return true;
+		}
+		if (inside(mouseX, mouseY, PADDING + STYLE_WIDTH + STYLE_GAP, CHAT_Y, STYLE_WIDTH, STYLE_HEIGHT)) {
+			playClick();
+			chooseChatProfile(ProfileConfig.ChatProfile.MOD);
+			return true;
+		}
+
 		if (inside(mouseX, mouseY, PANEL_WIDTH - PADDING - RESET_WIDTH, RESET_Y, RESET_WIDTH, RESET_HEIGHT)) {
 			playClick();
 			reset();
@@ -413,6 +447,14 @@ public class ProfileSettingsScreen extends Screen {
 		config.sound(!config.sound());
 		config.save();
 		CherryProfileClient.LOGGER.info("Профиль: звук кнопок — {}", config.sound() ? "вкл" : "выкл");
+	}
+
+	private void chooseChatProfile(ProfileConfig.ChatProfile mode) {
+		ProfileConfig config = ProfileConfig.get();
+		config.chatProfile(mode);
+		config.save();
+		CherryProfileClient.LOGGER.info("Профиль: открытие профиля по клику в чате — {}",
+				mode == ProfileConfig.ChatProfile.MOD ? "от мода" : "от сервера");
 	}
 
 	private void reset() {

@@ -29,7 +29,8 @@
 
 - фото профиля с сайта (Gravatar по хешу почты аккаунта);
 - дату регистрации прямо под фото;
-- плашку статуса: **PRIME**, **MODERATOR** или **ADMIN**;
+- плашку статуса: **PRIME**, **MODERATOR**, **ADMIN** или **MOD_DEVELOPER**
+  у разработчиков мода (denkagrief, mokingbird);
 - верхний ник (display name) и нижний ник (логин);
 - клан и страну с [cm2news.xyz](https://cm2news.xyz);
 - шкалу K/D: дуга или полоса, по центру число K/D;
@@ -74,6 +75,9 @@ competitive de. Экран обновляется клавишей **R** или 
 - **источник рейтинга** — сервер (`/stats`) или сайт; на серверах без команды
   `/stats` рейтинг сразу берётся с сайта;
 - **звук кнопок** — включить или выключить щелчок;
+- **профиль по клику в чате** — открывать профиль игрока по нажатию на ник в чате
+  от мода или от сервера; мод перехватывает серверные команды `/stats`, `/profile`
+  и `/player` и вместо них открывает своё окно профиля;
 - **сброс** — вернуть все значения по умолчанию.
 
 Настройки применяются сразу и хранятся в `config/cherryprof.json`.
@@ -112,10 +116,9 @@ competitive de. Экран обновляется клавишей **R** или 
 
 ## Откуда данные
 
-- **cherry.pizza** — GraphQL `https://cherry.pizza/api/graphql`, запрос
-  `accountByNickname`.
+- **cherry.pizza**
 - **gravatar.com** — фото по хешу почты.
-- **cm2news.xyz** — `https://cm2news.xyz/api/player_profile/<ник>`: клан и страна.
+- **cm2news.xyz** — клан, страна.
 - **игровой сервер** — при открытии профиля мод один раз отправляет обычную
   команду `/stats <ник>` и показывает рейтинг из ответа; если сервер не ответил
   за 2 секунды или не знает команду `/stats`, остаётся MMR с сайта. Если сервер
@@ -175,7 +178,7 @@ Use `/profile [nickname]` (or `/p [nickname]`), `/compare <a> <b>` and
 `/top [kills|deaths|playtime]`. It works on any server and in singleplayer; the
 server doesn't need the mod.
 
-Features: profile card with avatar, registration date, PRIME/MODERATOR/ADMIN
+Features: profile card with avatar, registration date, PRIME/MODERATOR/ADMIN/MOD_DEVELOPER
 badge, clan and country, K/D bar or arc, statistics with rank icons; click the
 rating block to open rating statistics with the PO rank ladder and recent
 ranked competitive de matches; nickname suggestions; `/compare`; `/top` with

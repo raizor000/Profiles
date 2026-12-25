@@ -65,6 +65,10 @@ public class ProfileScreen extends Screen {
 	private static final int ARC_CENTER_Y = 78;
 	private static final int ARC_RADIUS = 40;
 	private static final int ARC_THICKNESS = 7;
+	private static final int ARC_TEX_MARGIN = 1;
+	private static final int ARC_TEX_WIDTH = ARC_RADIUS * 2 + ARC_TEX_MARGIN * 2;
+	private static final int ARC_TEX_HEIGHT = ARC_RADIUS + ARC_TEX_MARGIN * 2;
+	private static final ArcRasterizer ARC_RASTERIZER = new ArcRasterizer(ARC_RADIUS, ARC_THICKNESS, ARC_TEX_MARGIN);
 
 	// Кнопка настроек — полупрозрачная, в правом верхнем углу карточки.
 	private static final int GEAR_SIZE = 16;
@@ -109,7 +113,7 @@ public class ProfileScreen extends Screen {
 	private static final AtomicInteger TEXTURE_COUNTER = new AtomicInteger();
 
 	private final String requestedName;
-	private final long openTimeMs = System.currentTimeMillis();
+	private long openTimeMs = System.currentTimeMillis();
 	private long readyTimeMs = -1L;
 	private float windowAlpha = 1.0F;
 
@@ -125,6 +129,16 @@ public class ProfileScreen extends Screen {
 	private ProfileData data;
 	private PlayerExtra extra;
 	private String errorMessage = "";
+
+	private Identifier arcId;
+	private NativeImageBackedTexture arcTexture;
+	private final int[] arcPixels = new int[ARC_TEX_WIDTH * ARC_TEX_HEIGHT];
+	private float arcLastCount = -1.0F;
+	private float arcLastBoundary = -1.0F;
+	private float arcLastAlpha = -1.0F;
+	private int arcLastTrack;
+	private int arcLastGood;
+	private int arcLastWarn;
 
 	private Identifier avatarId;
 	private int avatarWidth;
@@ -166,6 +180,17 @@ public class ProfileScreen extends Screen {
 		if (!this.startedLoading) {
 			this.startedLoading = true;
 			startLoading(false);
+		}
+	}
+
+	/** Окно показано заново (в том числе после возврата из настроек) — проигрываем анимацию цифр. */
+	@Override
+	public void onDisplayed() {
+		super.onDisplayed();
+		long now = System.currentTimeMillis();
+		this.openTimeMs = now;
+		if (this.data != null) {
+			this.readyTimeMs = now;
 		}
 	}
 
@@ -867,16 +892,12 @@ public class ProfileScreen extends Screen {
 		int centerX = x + CONTENT_MIDDLE;
 		int centerY = y + ARC_CENTER_Y;
 
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F, 360.0F, trackColor(), alpha);
-
 		long total = this.data.kills() + this.data.deaths();
-		float boundary = total <= 0 ? 270.0F
-				: 180.0F + 180.0F * (this.data.kills() / (float) total);
+		float boundary = total <= 0 ? 90.0F
+				: 180.0F * (this.data.kills() / (float) total);
 		// Заполнение идёт с двух концов навстречу друг другу.
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS,
-				180.0F, 180.0F + (boundary - 180.0F) * count, GOOD_COLOR, alpha);
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS,
-				360.0F - (360.0F - boundary) * count, 360.0F, WARN_COLOR, alpha);
+		renderArcTexture(context, centerX - ARC_TEX_WIDTH / 2,
+				centerY - (ARC_TEX_HEIGHT - ARC_TEX_MARGIN), count, boundary, alpha);
 
 		String kd = String.format(Locale.ROOT, "%.2f", this.data.kd() * count);
 		centeredText(context, kd, centerX, y + 54, 2.5F, TEXT_COLOR, alpha);
@@ -895,72 +916,52 @@ public class ProfileScreen extends Screen {
 	}
 
 	/**
-	 * Дуга в верхней половине круга между двумя углами (180° — слева, 270° — сверху,
-	 * 360° — справа). Рисуется сплошными полосами по строкам, без «лесенки» на краях.
+	 * Рисует дугу K/D из текстуры с суперсэмплингом: она перерисовывается только
+	 * когда меняются прогресс, цвета или прозрачность.
 	 */
-	private void arcRange(DrawContext context, int centerX, int centerY, int radius, int thickness,
-			float fromDeg, float toDeg, int color, float alpha) {
-		if (toDeg - fromDeg < 0.1F) {
+	private void renderArcTexture(DrawContext context, int left, int top,
+			float count, float boundary, float alpha) {
+		int track = trackColor();
+		int good = GOOD_COLOR;
+		int warn = WARN_COLOR;
+		if (this.arcId == null) {
+			NativeImage image = new NativeImage(NativeImage.Format.RGBA,
+					ARC_TEX_WIDTH, ARC_TEX_HEIGHT, false);
+			Identifier id = Identifier.of(CherryProfileClient.MOD_ID,
+					"arc/" + TEXTURE_COUNTER.incrementAndGet());
+			NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "cherryprof-arc", image);
+			MinecraftClient.getInstance().getTextureManager().registerTexture(id, texture);
+			this.arcId = id;
+			this.arcTexture = texture;
+			this.arcLastCount = -1.0F;
+		}
+		if (alpha <= 0.001F) {
 			return;
 		}
-		fromDeg = Math.max(180.0F, fromDeg);
-		toDeg = Math.min(360.0F, toDeg);
-		if (toDeg - fromDeg < 0.1F) {
-			return;
-		}
-
-		// На 270° тангенс меняет знак — режем дугу, чтобы клип считался корректно.
-		if (fromDeg < 270.0F && toDeg > 270.0F) {
-			arcRange(context, centerX, centerY, radius, thickness, fromDeg, 270.0F, color, alpha);
-			arcRange(context, centerX, centerY, radius, thickness, 270.0F, toDeg, color, alpha);
-			return;
-		}
-
-		int innerRadius = Math.max(0, radius - thickness);
-		int fillColor = withAlpha(color, alpha);
-		boolean hasLower = fromDeg > 180.25F;
-		boolean hasUpper = toDeg < 359.75F;
-		double lowerTan = hasLower ? Math.tan(Math.toRadians(fromDeg)) : 0.0;
-		double upperTan = hasUpper ? Math.tan(Math.toRadians(toDeg)) : 0.0;
-
-		for (int offsetY = -radius; offsetY <= 0; offsetY++) {
-			double rowOffset = offsetY;
-			double outerSquared = (double) radius * radius - rowOffset * rowOffset;
-			int outerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, outerSquared))) + 1;
-
-			int clipLeft = Integer.MIN_VALUE;
-			int clipRight = Integer.MAX_VALUE;
-			if (hasLower) {
-				clipLeft = Math.abs(fromDeg - 270.0F) < 0.25F
-						? centerX
-						: centerX + (int) Math.floor(rowOffset / lowerTan);
+		boolean changed = Math.abs(count - this.arcLastCount) > 0.0005F
+				|| Math.abs(boundary - this.arcLastBoundary) > 0.01F
+				|| Math.abs(alpha - this.arcLastAlpha) > 0.0001F
+				|| track != this.arcLastTrack || good != this.arcLastGood || warn != this.arcLastWarn;
+		if (changed) {
+			ARC_RASTERIZER.render(count, boundary, track, good, warn, alpha, this.arcPixels);
+			NativeImage pixels = this.arcTexture.getImage();
+			for (int py = 0; py < ARC_TEX_HEIGHT; py++) {
+				int row = py * ARC_TEX_WIDTH;
+				for (int px = 0; px < ARC_TEX_WIDTH; px++) {
+					pixels.setColorArgb(px, py, this.arcPixels[row + px]);
+				}
 			}
-			if (hasUpper) {
-				clipRight = Math.abs(toDeg - 270.0F) < 0.25F
-						? centerX
-						: centerX + (int) Math.floor(rowOffset / upperTan);
-			}
-
-			int rowY = centerY + offsetY;
-
-			if (innerRadius > 0 && Math.abs(rowOffset) < innerRadius) {
-				double innerSquared = (double) innerRadius * innerRadius - rowOffset * rowOffset;
-				int innerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, innerSquared)));
-				fillSpan(context, centerX - outerHalf, centerX - innerHalf, clipLeft, clipRight, rowY, fillColor);
-				fillSpan(context, centerX + innerHalf, centerX + outerHalf, clipLeft, clipRight, rowY, fillColor);
-			} else {
-				fillSpan(context, centerX - outerHalf, centerX + outerHalf, clipLeft, clipRight, rowY, fillColor);
-			}
+			this.arcTexture.upload();
+			this.arcLastCount = count;
+			this.arcLastBoundary = boundary;
+			this.arcLastAlpha = alpha;
+			this.arcLastTrack = track;
+			this.arcLastGood = good;
+			this.arcLastWarn = warn;
 		}
-	}
-
-	private void fillSpan(DrawContext context, int from, int to, int clipLeft, int clipRight,
-			int rowY, int color) {
-		int left = Math.max(from, clipLeft);
-		int right = Math.min(to, clipRight);
-		if (left < right) {
-			context.fill(left, rowY, right, rowY + 1, color);
-		}
+		context.drawTexture(RenderPipelines.GUI_TEXTURED, this.arcId, left, top, 0.0F, 0.0F,
+				ARC_TEX_WIDTH, ARC_TEX_HEIGHT, ARC_TEX_WIDTH, ARC_TEX_HEIGHT,
+				ARC_TEX_WIDTH, ARC_TEX_HEIGHT, 0xFFFFFFFF);
 	}
 
 	/** Полупрозрачная кнопка с шестерёнкой — открывает настройки. */
@@ -1151,6 +1152,7 @@ public class ProfileScreen extends Screen {
 	private void ratingBox(DrawContext context, int x, int y, float alpha, float mouseX, float mouseY) {
 		frame(context, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT, alpha);
 		boolean hovered = this.state == State.READY
+				&& ProfileStats.ratingFromServer(this.requestedName)
 				&& inside(mouseX, mouseY, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT);
 		if (hovered) {
 			context.fill(x + 1, y + 1, x + STAT_BOX_WIDTH - 1, y + STAT_BOX_HEIGHT - 1,
@@ -1339,6 +1341,11 @@ public class ProfileScreen extends Screen {
 	/** Открывает экран статистики рейтинга (ранг, PO, последние матчи). */
 	private void openRatingStats() {
 		if (this.data == null) {
+			return;
+		}
+		if (!ProfileStats.ratingFromServer(this.requestedName)) {
+			CherryProfileClient.LOGGER.info(
+					"Профиль {}: рейтинг берётся с сайта, окно PO не открывается", this.requestedName);
 			return;
 		}
 		playClick();

@@ -50,8 +50,16 @@ public final class ProfileApi {
 			}
 			""";
 
+	/** Сколько ждём ответа cherry.pizza, прежде чем взять данные профиля с cm2news.xyz. */
+	private static final Duration CHERRY_TIMEOUT = Duration.ofSeconds(4);
+
 	private static final HttpClient HTTP = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(10))
+			.followRedirects(HttpClient.Redirect.NORMAL)
+			.build();
+
+	private static final HttpClient CHERRY_HTTP = HttpClient.newBuilder()
+			.connectTimeout(CHERRY_TIMEOUT)
 			.followRedirects(HttpClient.Redirect.NORMAL)
 			.build();
 
@@ -82,7 +90,7 @@ public final class ProfileApi {
 				payload.add("variables", variables);
 
 				HttpRequest request = HttpRequest.newBuilder(URI.create(GRAPHQL_URL))
-						.timeout(Duration.ofSeconds(20))
+						.timeout(CHERRY_TIMEOUT)
 						.header("Content-Type", "application/json")
 						.header("Accept", "application/json")
 						.header("Origin", SITE_URL)
@@ -91,10 +99,17 @@ public final class ProfileApi {
 						.POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8))
 						.build();
 
-				HttpResponse<String> response = HTTP.send(request,
+				HttpResponse<String> response = CHERRY_HTTP.send(request,
 						HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 
 				if (response.statusCode() != 200) {
+					if (response.statusCode() >= 500 || response.statusCode() == 429) {
+						CherryProfileClient.LOGGER.warn(
+								"Профиль {}: cherry.pizza ответил HTTP {}, беру данные с cm2news.xyz",
+								nickname, response.statusCode());
+						Cm2Api.loadProfile(nickname, onSuccess, onError);
+						return;
+					}
 					onError.accept(Lang.get("cherryprof.error.http", response.statusCode()));
 					return;
 				}
@@ -103,8 +118,12 @@ public final class ProfileApi {
 			} catch (ProfileException e) {
 				onError.accept(e.getMessage());
 			} catch (IOException e) {
-				CherryProfileClient.LOGGER.warn("Не удалось загрузить профиль {}", nickname, e);
-				onError.accept(Lang.get("cherryprof.error.noConnection"));
+				// Сайт не ответил за 4 секунды (таймаут) или соединение не установилось —
+				// берём данные профиля с cm2news.xyz.
+				CherryProfileClient.LOGGER.warn(
+						"Профиль {}: cherry.pizza не ответил за {} с ({}), беру данные с cm2news.xyz",
+						nickname, CHERRY_TIMEOUT.toSeconds(), e.toString());
+				Cm2Api.loadProfile(nickname, onSuccess, onError);
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				onError.accept(Lang.get("cherryprof.error.interrupted"));

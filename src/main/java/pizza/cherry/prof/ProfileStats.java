@@ -172,6 +172,31 @@ public final class ProfileStats {
 		return value;
 	}
 
+	/**
+	 * Вызывается из миксина при клике по элементу чата с командой.
+	 * Если в настройках выбран профиль от мода и команда открывает профиль игрока,
+	 * открывает окно мода и возвращает {@code true} — серверную команду тогда не отправляем.
+	 */
+	public static boolean openProfileFromChatClick(String command) {
+		if (ProfileConfig.get().chatProfile() != ProfileConfig.ChatProfile.MOD) {
+			return false;
+		}
+		String nickname = ChatProfileClick.nicknameFromCommand(command);
+		if (nickname == null) {
+			return false;
+		}
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null) {
+			return false;
+		}
+		CherryProfileClient.LOGGER.info("Чат: открываю профиль мода для {}", nickname);
+		client.execute(() -> {
+			CherryProfileClient.LOGGER.info("Чат: окно профиля {}", nickname);
+			client.setScreen(new ProfileScreen(nickname));
+		});
+		return true;
+	}
+
 	/** Запрашивает рейтинг, если он ещё не запрашивался недавно. */
 	public static void request(String nickname) {
 		request(nickname, false);
@@ -735,6 +760,23 @@ public final class ProfileStats {
 	 * в обычные буквы и цифры. Обычный текст возвращается как есть.
 	 */
 	private static String decodeGlyphText(String text) {
+		String decoded = decodeGlyphTextPreserving(text);
+		if (decoded == null) {
+			return null;
+		}
+		return decoded.replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+	}
+
+	/**
+	 * Раскодирует серверный шрифт, сохраняя пробелы и переводы строк. Нужно для
+	 * многострочных пакетов (шапка/подвал TAB и строки игроков), где важны границы строк.
+	 */
+	public static String decodeServerText(String text) {
+		String decoded = decodeGlyphTextPreserving(text);
+		return decoded == null ? null : decoded.replace('\u00a0', ' ');
+	}
+
+	private static String decodeGlyphTextPreserving(String text) {
 		if (text == null || text.isEmpty()) {
 			return text;
 		}
@@ -758,7 +800,7 @@ public final class ProfileStats {
 		if (!changed) {
 			return text;
 		}
-		return out.toString().replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+		return out.toString();
 	}
 
 	/** Карта «кодовая точка шрифта → символ атласа» из ресурспака сервера. */
@@ -911,6 +953,15 @@ public final class ProfileStats {
 			return saved.rank;
 		}
 		return formatNumber(siteMmr);
+	}
+
+	/** Рейтинг взят с сервера (/stats), а не с сайта: только тогда открывается окно PO. */
+	public static boolean ratingFromServer(String nickname) {
+		if (!ProfileConfig.get().serverRating()) {
+			return false;
+		}
+		Saved saved = get(nickname);
+		return saved != null && saved.hasRating();
 	}
 
 	/** Число матчей из ответа сервера или null, если его нет. */

@@ -22,7 +22,7 @@ TARGET_LANG = HERE / "src/main/resources/assets/cherryprof/lang"
 
 # Эти файлы одинаковые в обеих версиях: только Java, без классов Minecraft,
 # кроме FabricLoader, который называется одинаково.
-SHARED = ["ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileConfig.java"]
+SHARED = ["ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileConfig.java", "ChatProfileClick.java"]
 
 # Эти файлы рисуют, регистрируют команды или читают чат — имена классов различаются.
 RENAMED = [

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Один профиль с cherry.pizza.
@@ -43,6 +44,9 @@ public record ProfileData(
 		Instant registeredAt,
 		String mailSha256
 ) {
+	/** Ники разработчиков мода: у них особая плашка вместо PRIME, MODERATOR и т.д. */
+	private static final Set<String> DEVELOPERS = Set.of("denkagrief", "mokingbird");
+
 	/** Ссылка на аватар ровно такая, какую строит сам сайт (Gravatar). */
 	public String avatarUrl() {
 		if (mailSha256 == null || mailSha256.isBlank()) {
@@ -60,10 +64,14 @@ public record ProfileData(
 	}
 
 	/**
-	 * Текст плашки под фото. Сайт показывает её только у prime-аккаунтов:
-	 * у модераторов и админов вместо PRIME выводится тип аккаунта.
+	 * Текст плашки под фото. У разработчиков мода — DEVELOPER, у остальных
+	 * сайт показывает плашку только у prime-аккаунтов: у модераторов и админов
+	 * вместо PRIME выводится тип аккаунта.
 	 */
 	public String badgeText() {
+		if (isDeveloper()) {
+			return "MOD_DEVELOPER";
+		}
 		if (!prime) {
 			return null;
 		}
@@ -72,6 +80,11 @@ public record ProfileData(
 			return accountType.toUpperCase(Locale.ROOT);
 		}
 		return "PRIME";
+	}
+
+	/** Разработчик ли это мода (denkagrief или mokingbird). */
+	public boolean isDeveloper() {
+		return nickname != null && DEVELOPERS.contains(nickname.toLowerCase(Locale.ROOT));
 	}
 
 	/** "Нижний" никнейм — логин аккаунта. */
